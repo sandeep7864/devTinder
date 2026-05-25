@@ -2,16 +2,22 @@ const express = require("express");
 
 const app = express();
 
-app.use("/hello", (req, res) => {
-  res.send("Hello  Hellooooooooo");
+app.get("/user", (req, res) => {
+  res.send({
+    firstName: "Sandeep",
+    lastName: "Kumar",
+  });
+});
+
+app.post("/user", (req, res) => {
+  res.send("data saved successfully in db");
+});
+app.delete("/user", (req, res) => {
+  res.send("data delete successfully in db");
 });
 
 app.use("/test", (req, res) => {
   res.send("Hello from the server test");
-});
-
-app.use("/", (req, res) => {
-  res.send("Hello from dashboard");
 });
 
 app.listen(3000, () => {
