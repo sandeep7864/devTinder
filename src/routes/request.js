@@ -1,7 +1,7 @@
 const express = require("express");
 const requestRouter = express.Router();
 const { userAuth } = require("../middleware/auth.js");
-const ConnectionRequest = require("../models/connectionrequest");
+const ConnectionRequest = require("../models/connectionRequest");
 const user = require("../models/user.js");
 requestRouter.post(
   "/request/send/:status/:toUserId",
