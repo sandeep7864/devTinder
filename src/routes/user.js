@@ -1,6 +1,6 @@
 const express = require("express");
 const { userAuth } = require("../middleware/auth");
-const Connectionrequest = require("../models/connectionrequest");
+const Connectionrequest = require("../models/connectionRequest");
 const User = require("../models/user");
 const userRouter = express.Router();
 const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills";
