@@ -7,7 +7,8 @@ const User = require("./models/user");
 const app = express();
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
-console.log("starting point");
+// console.log("starting point");
+require("dotenv").config();
 
 app.use(
   cors({
@@ -31,8 +32,8 @@ app.use("/", userRouter);
 connectDB()
   .then(() => {
     console.log("Database connection established...");
-    app.listen(3000, () => {
-      console.log("server is successfully listing on port 3000");
+    app.listen(process.env.PORT, () => {
+      console.log(`server is successfully listing on port:${process.env.PORT}`);
     });
   })
   .catch(() => {
