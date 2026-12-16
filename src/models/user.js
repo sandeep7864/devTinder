@@ -72,11 +72,12 @@ userSchema.index({ firstName: 1, lastName: 1 });
 // const userModel = mongoose.model("User", userSchema);
 userSchema.methods.getJWT = async function () {
   const user = this;
-  const token = await jwt.sign({ _id: user._id }, "DEV@TINDER$790", {
+  const token = await jwt.sign({ _id: user._id }, process.env.JWT_SECRET, {
     expiresIn: "7d",
   });
   return token;
 };
+
 userSchema.methods.validatePassword = async function (passwordInputByUser) {
   const user = this;
   const passwordhash = user.password;

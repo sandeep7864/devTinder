@@ -1,0 +1,56 @@
+const express = require("express");
+const { userAuth } = require("../middleware/auth");
+const { generateBio } = require("../services/ai.service");
+
+const aiRouter = express.Router();
+
+aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
+  try {
+    const { skills = [], about = "", tone = "professional" } = req.body || {};
+
+    const allowedTones = ["professional", "friendly", "concise"];
+
+    if (
+      !Array.isArray(skills) ||
+      skills.length > 20 ||
+      !skills.every(
+        (skill) =>
+          typeof skill === "string" &&
+          skill.trim().length > 0 &&
+          skill.length <= 50,
+      ) ||
+      typeof about !== "string" ||
+      about.length > 1000 ||
+      !allowedTones.includes(tone)
+    ) {
+      return res.status(400).json({
+        message: "Invalid profile information",
+      });
+    }
+
+    if (!skills.length && !about.trim()) {
+      return res.status(400).json({
+        message: "Provide skills or profile information",
+      });
+    }
+
+    const bio = await generateBio({
+      skills,
+      about,
+      tone,
+    });
+
+    return res.status(200).json({
+      message: "Bio generated successfully",
+      data: { bio },
+    });
+  } catch (error) {
+    console.error(error);
+
+    return res.status(502).json({
+      message: "Unable to generate bio. Please try again.",
+    });
+  }
+});
+
+module.exports = aiRouter;

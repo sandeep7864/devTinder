@@ -3,7 +3,7 @@ const User = require("../models/user.js");
 const userAuth = async (req, res, next) => {
   try {
     const { token } = req.cookies;
-    console.log(token);
+    // console.log(token);
     if (!token) {
       return res.status(401).send("Please Login!!");
     }
