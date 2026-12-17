@@ -3,10 +3,10 @@ const { userAuth } = require("../middleware/auth");
 const { generateBio, analyzeResume } = require("../services/ai.service");
 
 const { uploadResume } = require("../middleware/upload");
-
+const { aiRateLimiter } = require("../middleware/aiRateLimiter");
 const aiRouter = express.Router();
 
-aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
+aiRouter.post("/ai/generate-bio", userAuth, aiRateLimiter, async (req, res) => {
   try {
     const { skills = [], about = "", tone = "professional" } = req.body || {};
 
@@ -47,7 +47,7 @@ aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
       data: { bio },
     });
   } catch (error) {
-    console.error(error);
+    console.error("Bio generation failed:", error.name);
 
     return res.status(502).json({
       message: "Unable to generate bio. Please try again.",
@@ -58,6 +58,7 @@ aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
 aiRouter.post(
   "/ai/analyze-resume",
   userAuth,
+  aiRateLimiter,
   uploadResume,
 
   async (req, res) => {
@@ -76,9 +77,9 @@ aiRouter.post(
           message: "Invalid PDF file",
         });
       }
-      console.log(req.file.buffer);
+      //   console.log(req.file.buffer);
       const profileData = await analyzeResume(req.file.buffer);
-      console.log(profileData);
+      //   console.log(profileData);
 
       return res.status(200).json({
         message: "Resume analyzed successfully",
