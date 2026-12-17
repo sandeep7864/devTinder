@@ -1,6 +1,8 @@
 const express = require("express");
 const { userAuth } = require("../middleware/auth");
-const { generateBio } = require("../services/ai.service");
+const { generateBio, analyzeResume } = require("../services/ai.service");
+
+const { uploadResume } = require("../middleware/upload");
 
 const aiRouter = express.Router();
 
@@ -52,5 +54,44 @@ aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
     });
   }
 });
+
+aiRouter.post(
+  "/ai/analyze-resume",
+  userAuth,
+  uploadResume,
+
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          message: "Please upload a PDF resume",
+        });
+      }
+
+      const isPdf =
+        req.file.buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+
+      if (!isPdf) {
+        return res.status(400).json({
+          message: "Invalid PDF file",
+        });
+      }
+      console.log(req.file.buffer);
+      const profileData = await analyzeResume(req.file.buffer);
+      console.log(profileData);
+
+      return res.status(200).json({
+        message: "Resume analyzed successfully",
+        data: profileData,
+      });
+    } catch (error) {
+      console.error("Resume analysis failed:", error.name);
+
+      return res.status(502).json({
+        message: "Unable to analyze resume. Please try again.",
+      });
+    }
+  },
+);
 
 module.exports = aiRouter;
