@@ -3,10 +3,12 @@ const { userAuth } = require("../middleware/auth");
 const { generateBio, analyzeResume } = require("../services/ai.service");
 
 const { uploadResume } = require("../middleware/upload");
-
+const User = require("../models/user");
+const { aiRateLimiter } = require("../middleware/aiRateLimiter");
+const { updateProfileEmbedding } = require("../services/embedding.service");
 const aiRouter = express.Router();
 
-aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
+aiRouter.post("/ai/generate-bio", userAuth, aiRateLimiter, async (req, res) => {
   try {
     const { skills = [], about = "", tone = "professional" } = req.body || {};
 
@@ -58,6 +60,7 @@ aiRouter.post("/ai/generate-bio", userAuth, async (req, res) => {
 aiRouter.post(
   "/ai/analyze-resume",
   userAuth,
+  aiRateLimiter,
   uploadResume,
 
   async (req, res) => {
@@ -89,6 +92,49 @@ aiRouter.post(
 
       return res.status(502).json({
         message: "Unable to analyze resume. Please try again.",
+      });
+    }
+  },
+);
+
+aiRouter.post(
+  "/ai/refresh-embedding",
+  userAuth,
+  aiRateLimiter,
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.user._id).select(
+        "+profileEmbedding +embeddingModel +embeddingHash",
+      );
+
+      if (!user) {
+        return res.status(404).json({
+          message: "User not found",
+        });
+      }
+
+      const updated = await updateProfileEmbedding(user);
+
+      if (user.isModified()) {
+        await user.save();
+      }
+
+      return res.status(200).json({
+        message: updated
+          ? "Embedding generated successfully"
+          : "No embedding update required",
+
+        data: {
+          hasEmbedding: Boolean(user.profileEmbedding?.length),
+
+          dimensions: user.profileEmbedding?.length || 0,
+        },
+      });
+    } catch (error) {
+      console.error("Embedding refresh failed:", error);
+
+      return res.status(502).json({
+        message: "Unable to refresh embedding",
       });
     }
   },
