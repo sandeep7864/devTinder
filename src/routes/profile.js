@@ -18,36 +18,12 @@ profileRouter.patch("/profile/edit", userAuth, async (req, res) => {
     if (!validateEditProfileData(req)) {
       return res.status(400).send("Invalid edit request");
     }
-
-    const loggedInUser = await User.findById(req.user._id).select(
-      "+profileEmbedding +embeddingModel +embeddingHash",
-    );
-
-    if (!loggedInUser) {
-      return res.status(404).send("User not found");
-    }
-
-    Object.keys(req.body).forEach((key) => {
-      loggedInUser[key] = req.body[key];
-    });
-
-    await loggedInUser.validate();
-
-    try {
-      await updateProfileEmbedding(loggedInUser);
-    } catch (aiError) {
-      loggedInUser.profileEmbedding = undefined;
-
-      loggedInUser.embeddingModel = undefined;
-
-      loggedInUser.embeddingHash = undefined;
-
-      console.error("Embedding update failed:", aiError.name);
-    }
-
+    const loggedInUser = req.user;
+    console.log(loggedInUser);
+    Object.keys(req.body).forEach((key) => (loggedInUser[key] = req.body[key]));
     await loggedInUser.save();
-
-    return res.status(200).json({
+    console.log(loggedInUser);
+    res.send({
       message: `${loggedInUser.firstName}, Your profile updated successfully`,
 
       data: loggedInUser.toJSON(),
