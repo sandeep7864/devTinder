@@ -62,6 +62,21 @@ const userSchema = mongoose.Schema(
     skills: {
       type: [String],
     },
+    profileEmbedding: {
+      type: [Number],
+      default: undefined,
+      select: false,
+    },
+
+    embeddingModel: {
+      type: String,
+      select: false,
+    },
+
+    embeddingHash: {
+      type: String,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -87,12 +102,4 @@ userSchema.methods.validatePassword = async function (passwordInputByUser) {
   );
   return isPasswordValid;
 };
-userSchema.set("toJSON", {
-  transform: function (doc, ret) {
-    delete ret.password;
-    delete ret.__v;
-
-    return ret;
-  },
-});
 module.exports = mongoose.model("User", userSchema);

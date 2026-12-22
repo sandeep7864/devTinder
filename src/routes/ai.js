@@ -95,4 +95,47 @@ aiRouter.post(
   },
 );
 
+aiRouter.post(
+  "/ai/refresh-embedding",
+  userAuth,
+  aiRateLimiter,
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.user._id).select(
+        "+profileEmbedding +embeddingModel +embeddingHash",
+      );
+
+      if (!user) {
+        return res.status(404).json({
+          message: "User not found",
+        });
+      }
+
+      const updated = await updateProfileEmbedding(user);
+
+      if (user.isModified()) {
+        await user.save();
+      }
+
+      return res.status(200).json({
+        message: updated
+          ? "Embedding generated successfully"
+          : "No embedding update required",
+
+        data: {
+          hasEmbedding: Boolean(user.profileEmbedding?.length),
+
+          dimensions: user.profileEmbedding?.length || 0,
+        },
+      });
+    } catch (error) {
+      console.error("Embedding refresh failed:", error);
+
+      return res.status(502).json({
+        message: "Unable to refresh embedding",
+      });
+    }
+  },
+);
+
 module.exports = aiRouter;
