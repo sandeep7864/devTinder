@@ -82,7 +82,10 @@ const getProfileHash = (text) => {
   return createHash("sha256").update(hashInput).digest("hex");
 };
 
-const updateProfileEmbedding = async (user) => {
+const updateProfileEmbedding = async (
+  user,
+  embeddingGenerator = generateEmbedding,
+) => {
   const text = buildProfileText(user);
 
   if (!text) {
@@ -112,8 +115,15 @@ const updateProfileEmbedding = async (user) => {
     return false;
   }
 
-  const vector = await generateEmbedding(text);
-
+  const vector = await embeddingGenerator(text);
+  if (
+    !Array.isArray(vector) ||
+    vector.length !== DIMENSIONS ||
+    !vector.every(Number.isFinite) ||
+    !vector.some((value) => value !== 0)
+  ) {
+    throw new Error("Invalid embedding response");
+  }
   user.profileEmbedding = vector;
   user.embeddingModel = MODEL;
   user.embeddingHash = newHash;
