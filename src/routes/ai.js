@@ -47,8 +47,6 @@ aiRouter.post("/ai/generate-bio", userAuth, aiRateLimiter, async (req, res) => {
       data: { bio },
     });
   } catch (error) {
-    console.error("Bio generation failed:", error.name);
-
     return res.status(502).json({
       message: "Unable to generate bio. Please try again.",
     });
@@ -77,17 +75,14 @@ aiRouter.post(
           message: "Invalid PDF file",
         });
       }
-      //   console.log(req.file.buffer);
+
       const profileData = await analyzeResume(req.file.buffer);
-      //   console.log(profileData);
 
       return res.status(200).json({
         message: "Resume analyzed successfully",
         data: profileData,
       });
     } catch (error) {
-      console.error("Resume analysis failed:", error.name);
-
       return res.status(502).json({
         message: "Unable to analyze resume. Please try again.",
       });
@@ -129,8 +124,6 @@ aiRouter.post(
         },
       });
     } catch (error) {
-      console.error("Embedding refresh failed:", error);
-
       return res.status(502).json({
         message: "Unable to refresh embedding",
       });

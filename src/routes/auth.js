@@ -16,7 +16,6 @@ authRouter.post("/signup", async (req, res) => {
     validateSignUpData(req);
     //password encryption
     const passwordHash = await bcrypt.hash(password, 10);
-    console.log(passwordHash);
     const user = new User({
       firstName,
       lastName,
