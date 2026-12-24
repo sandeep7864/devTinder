@@ -6,7 +6,11 @@ const { hasValidEmbedding } = require("./recommendation.service");
 
 const VECTOR_INDEX = process.env.VECTOR_SEARCH_INDEX || "vector_index";
 
-const searchSimilarDevelopers = async (currentUser, limit = 5) => {
+const searchSimilarDevelopers = async (
+  currentUser,
+  limit = 5,
+  options = {},
+) => {
   if (!hasValidEmbedding(currentUser)) {
     throw new Error("Current user has no valid embedding");
   }
@@ -15,23 +19,43 @@ const searchSimilarDevelopers = async (currentUser, limit = 5) => {
     throw new Error("Invalid search limit");
   }
 
-  const numCandidates = limit * 20;
+  const { exact = false, numCandidates = limit * 20 } = options;
+
+  if (typeof exact !== "boolean") {
+    throw new Error("Invalid search mode");
+  }
+
+  if (
+    !exact &&
+    (!Number.isSafeInteger(numCandidates) ||
+      numCandidates < limit ||
+      numCandidates > 10000)
+  ) {
+    throw new Error("Invalid candidate budget");
+  }
+
+  const vectorSearchConfig = {
+    index: VECTOR_INDEX,
+    path: "profileEmbedding",
+    queryVector: currentUser.profileEmbedding,
+    limit,
+    filter: {
+      embeddingModel: MODEL,
+      _id: {
+        $ne: currentUser._id,
+      },
+    },
+  };
+
+  if (exact) {
+    vectorSearchConfig.exact = true;
+  } else {
+    vectorSearchConfig.numCandidates = numCandidates;
+  }
 
   const developers = await User.aggregate([
     {
-      $vectorSearch: {
-        index: VECTOR_INDEX,
-        path: "profileEmbedding",
-        queryVector: currentUser.profileEmbedding,
-        numCandidates,
-        limit,
-        filter: {
-          embeddingModel: MODEL,
-          _id: {
-            $ne: currentUser._id,
-          },
-        },
-      },
+      $vectorSearch: vectorSearchConfig,
     },
     {
       $project: {
