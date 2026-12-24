@@ -1,24 +1,66 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/user.js");
+
+const User = require("../models/user");
+
 const userAuth = async (req, res, next) => {
+  const token = req.cookies?.token;
+
+  if (!token) {
+    return res.status(401).json({
+      message: "Please log in",
+    });
+  }
+
+  if (!process.env.JWT_SECRET) {
+    console.error("JWT configuration is missing");
+
+    return res.status(500).json({
+      message: "Authentication unavailable",
+    });
+  }
+
+  let decoded;
+
   try {
-    const { token } = req.cookies;
-    // console.log(token);
-    if (!token) {
-      return res.status(401).send("Please Login!!");
-    }
-    const decodedObj = await jwt.verify(token, process.env.JWT_SECRET);
-    const { _id } = decodedObj;
-    const user = await User.findById(_id);
+    decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+  } catch (error) {
+    return res.status(401).json({
+      message: "Invalid or expired session",
+    });
+  }
+
+  if (
+    typeof decoded?._id !== "string" ||
+    !/^[a-fA-F0-9]{24}$/.test(decoded._id)
+  ) {
+    return res.status(401).json({
+      message: "Invalid session",
+    });
+  }
+
+  try {
+    const user = await User.findById(decoded._id);
+
     if (!user) {
-      throw new Error("User does not exist");
+      return res.status(401).json({
+        message: "Invalid session",
+      });
     }
+
     req.user = user;
+
     next();
-  } catch (err) {
-    res.status(404).send("Error:" + err.message);
+  } catch (error) {
+    console.error("Authentication failed:", error.name);
+
+    return res.status(500).json({
+      message: "Authentication unavailable",
+    });
   }
 };
+
 module.exports = {
   userAuth,
 };

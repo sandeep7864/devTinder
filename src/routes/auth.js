@@ -5,7 +5,7 @@ const User = require("../models/user");
 const bcrypt = require("bcrypt");
 const validator = require("validator");
 //const jwt = require("jsonwebtoken");
-
+const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
 authRouter.post("/signup", async (req, res) => {
   //console.log(req.body);
   try {
@@ -27,9 +27,10 @@ authRouter.post("/signup", async (req, res) => {
     const saveduser = await user.save();
     const token = await saveduser.getJWT();
     // console.log(token);
-    res.cookie("token", token, {
-      expires: new Date(Date.now() + 8 * 3600000),
-    });
+    // res.cookie("token", token, {
+    //   expires: new Date(Date.now() + 8 * 3600000),
+    // });
+    setAuthCookie(res, token);
     res.json({ message: "user added successfully", data: saveduser });
   } catch (err) {
     res.status(400).send("Error." + err);
@@ -54,9 +55,10 @@ authRouter.post("/login", async (req, res) => {
       // });
       const token = await user.getJWT();
       // console.log(token);
-      res.cookie("token", token, {
-        expires: new Date(Date.now() + 8 * 3600000),
-      });
+      // res.cookie("token", token, {
+      //   expires: new Date(Date.now() + 8 * 3600000),
+      // });
+      setAuthCookie(res, token);
       res.send(user);
     } else {
       throw new Error("Invalid Credentials");
@@ -65,10 +67,9 @@ authRouter.post("/login", async (req, res) => {
     res.status(400).send("Error.jj-" + err);
   }
 });
-authRouter.post("/logout", async (req, res) => {
-  res.cookie("token", null, {
-    expires: new Date(Date.now()),
-  });
-  res.send("Logout Successfull !!");
+authRouter.post("/logout", (req, res) => {
+  clearAuthCookie(res);
+
+  return res.send("Logout successful");
 });
 module.exports = authRouter;
