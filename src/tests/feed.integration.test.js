@@ -3,7 +3,7 @@ process.env.GEMINI_MODEL = "gemini-3.5-flash-lite";
 process.env.GEMINI_EMBEDDING_MODEL = "gemini-embedding-2";
 process.env.EMBEDDING_DIMENSIONS = "768";
 process.env.JWT_SECRET = "test-only-jwt-secret";
-
+process.env.VECTOR_SEARCH_INDEX = "vector_index";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const request = require("supertest");
@@ -79,6 +79,10 @@ const mockDatabase = (t, users = candidates) => {
   t.mock.method(Connectionrequest, "find", () => mockQuery([]));
 
   t.mock.method(User, "find", () => mockQuery(users));
+
+  t.mock.method(User, "aggregate", () => ({
+    option: async () => [],
+  }));
 };
 
 test("unauthenticated feed returns 401", async () => {
@@ -158,4 +162,77 @@ test("empty candidate pool returns empty feed", async (t) => {
   assert.deepEqual(response.body.data, []);
 
   assert.equal(response.body.pagination.totalCandidates, 0);
+});
+test("feed uses vector search and converts scores", async (t) => {
+  t.mock.method(User, "findById", () => mockQuery(currentUser));
+
+  t.mock.method(Connectionrequest, "find", () => mockQuery([]));
+
+  t.mock.method(User, "find", () => {
+    assert.fail("Fallback should not be called");
+  });
+
+  t.mock.method(User, "aggregate", (pipeline) => {
+    assert.equal(pipeline[0].$vectorSearch.index, "vector_index");
+
+    assert.equal(pipeline[0].$vectorSearch.path, "profileEmbedding");
+
+    return {
+      option: async () => [
+        {
+          ...candidates[1],
+
+          // Mimic aggregation projection
+          password: undefined,
+
+          vectorSearchScore: 1,
+        },
+        {
+          ...candidates[0],
+
+          password: undefined,
+
+          vectorSearchScore: 0.5,
+        },
+      ],
+    };
+  });
+
+  const response = await request(app)
+    .get("/feed?page=1&limit=1")
+    .set("Cookie", cookie)
+    .expect(200);
+
+  assert.equal(response.body.recommendationMode, "vector-search");
+
+  assert.equal(response.body.data.length, 1);
+
+  assert.equal(response.body.data[0].firstName, "Higher");
+
+  assert.equal(response.body.data[0].similarityScore, 1);
+
+  assert.equal(Object.hasOwn(response.body.data[0], "profileEmbedding"), false);
+
+  assert.equal(response.body.pagination.hasMore, true);
+});
+test("feed falls back when vector search fails", async (t) => {
+  mockDatabase(t);
+
+  // Override the existing aggregate mock.
+  User.aggregate.mock.mockImplementation(() => ({
+    option: async () => {
+      throw new Error("Simulated vector search failure");
+    },
+  }));
+
+  const response = await request(app)
+    .get("/feed")
+    .set("Cookie", cookie)
+    .expect(200);
+
+  assert.equal(response.body.recommendationMode, "fallback");
+
+  assert.equal(response.body.data.length, 2);
+
+  assert.equal(response.body.data[0].firstName, "Higher");
 });

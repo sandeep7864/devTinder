@@ -4,8 +4,13 @@ const Connectionrequest = require("../models/connectionRequest");
 const User = require("../models/user");
 const userRouter = express.Router();
 const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills";
-const { rankDevelopers } = require("../services/recommendation.service");
-const MAX_CANDIDATES = 200;
+// const { rankDevelopers } = require("../services/recommendation.service");
+// const MAX_CANDIDATES = 200;
+const { getDeveloperFeed } = require("../services/feed.service");
+
+const { createFeedRateLimiter } = require("../middleware/feedRateLimiter");
+
+const feedRateLimiter = createFeedRateLimiter();
 userRouter.get("/user/requests/received", userAuth, async (req, res) => {
   try {
     const loggendInUser = req.user;
@@ -51,35 +56,41 @@ userRouter.get("/user/connections", userAuth, async (req, res) => {
   }
 });
 
-userRouter.get("/feed", userAuth, async (req, res) => {
+userRouter.get("/feed", userAuth, feedRateLimiter, async (req, res) => {
   try {
-    const requestedPage = Number(req.query.page ?? 1);
-    const requestedLimit = Number(req.query.limit ?? 10);
+    const rawPage = req.query.page ?? "1";
 
-    if (
-      !Number.isSafeInteger(requestedPage) ||
-      requestedPage < 1 ||
-      !Number.isSafeInteger(requestedLimit) ||
-      requestedLimit < 1
-    ) {
+    const rawLimit = req.query.limit ?? "10";
+
+    const isPositiveInteger = (value) =>
+      typeof value === "string" &&
+      /^[1-9]\d*$/.test(value) &&
+      Number.isSafeInteger(Number(value));
+
+    if (!isPositiveInteger(rawPage) || !isPositiveInteger(rawLimit)) {
       return res.status(400).json({
         message: "Invalid pagination parameters",
       });
     }
 
-    const page = requestedPage;
-    const limit = Math.min(requestedLimit, 50);
+    const page = Number(rawPage);
+
+    const limit = Math.min(Number(rawLimit), 50);
+
     const skip = (page - 1) * limit;
 
-    if (!Number.isSafeInteger(skip)) {
+    if (!Number.isSafeInteger(skip) || skip >= 200) {
       return res.status(400).json({
-        message: "Invalid page number",
+        message: "Requested page exceeds feed window",
       });
     }
 
     const loggedInUser = await User.findById(req.user._id)
       .select(
-        "skills about +profileEmbedding " + "+embeddingModel +embeddingHash",
+        "skills about" +
+          " +profileEmbedding" +
+          " +embeddingModel" +
+          " +embeddingHash",
       )
       .lean();
 
@@ -90,53 +101,36 @@ userRouter.get("/feed", userAuth, async (req, res) => {
     }
 
     const connectionRequests = await Connectionrequest.find({
-      $or: [{ fromUserId: loggedInUser._id }, { toUserId: loggedInUser._id }],
+      $or: [
+        {
+          fromUserId: loggedInUser._id,
+        },
+        {
+          toUserId: loggedInUser._id,
+        },
+      ],
     })
       .select("fromUserId toUserId")
       .lean();
 
-    const hiddenUsers = new Set([loggedInUser._id.toString()]);
+    const hiddenUsers = new Set([String(loggedInUser._id)]);
 
-    connectionRequests.forEach((request) => {
-      hiddenUsers.add(request.fromUserId.toString());
+    connectionRequests.forEach((connection) => {
+      hiddenUsers.add(String(connection.fromUserId));
 
-      hiddenUsers.add(request.toUserId.toString());
+      hiddenUsers.add(String(connection.toUserId));
     });
 
-    const candidates = await User.find({
-      _id: {
-        $nin: Array.from(hiddenUsers),
-      },
-    })
-      .select(
-        USER_SAFE_DATA + " +profileEmbedding +embeddingModel +embeddingHash",
-      )
-      .sort({ _id: 1 })
-      .limit(MAX_CANDIDATES + 1)
-      .lean();
+    const result = await getDeveloperFeed(
+      loggedInUser,
+      Array.from(hiddenUsers),
+      page,
+      limit,
+    );
 
-    const candidatePoolTruncated = candidates.length > MAX_CANDIDATES;
-
-    const candidatePool = candidates.slice(0, MAX_CANDIDATES);
-
-    const rankedDevelopers = rankDevelopers(loggedInUser, candidatePool);
-
-    const paginatedDevelopers = rankedDevelopers.slice(skip, skip + limit);
-
-    return res.status(200).json({
-      data: paginatedDevelopers,
-
-      pagination: {
-        page,
-        limit,
-        totalCandidates: candidatePool.length,
-        totalPages: Math.ceil(candidatePool.length / limit),
-        hasMore: skip + limit < candidatePool.length,
-        candidatePoolTruncated,
-      },
-    });
+    return res.status(200).json(result);
   } catch (error) {
-    console.error("Feed ranking failed:", error.name);
+    console.error("Feed retrieval failed:", error.name);
 
     return res.status(500).json({
       message: "Unable to load developer feed",
