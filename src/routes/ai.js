@@ -5,7 +5,9 @@ const { generateBio, analyzeResume } = require("../services/ai.service");
 const { uploadResume } = require("../middleware/upload");
 const { aiRateLimiter } = require("../middleware/aiRateLimiter");
 const aiRouter = express.Router();
+const User = require("../models/user");
 
+const { updateProfileEmbedding } = require("../services/embedding.service");
 aiRouter.post("/ai/generate-bio", userAuth, aiRateLimiter, async (req, res) => {
   try {
     const { skills = [], about = "", tone = "professional" } = req.body || {};
