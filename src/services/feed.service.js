@@ -9,6 +9,11 @@ const { searchSimilarDevelopers } = require("./vectorSearch.service");
 
 const { vectorScoreToCosine } = require("../utils/vectorScore");
 
+const {
+  mergeRecommendations,
+  getRecommendationMode,
+} = require("../utils/hybridRecommendations");
+
 const MAX_FALLBACK_CANDIDATES = 200;
 
 const MAX_VECTOR_RESULTS = 100;
@@ -18,11 +23,25 @@ const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills";
 const getDeveloperFeed = async (currentUser, hiddenUsers, page, limit) => {
   const skip = (page - 1) * limit;
 
+  const requiredResults = skip + limit + 1;
+
   const excludedUserIds = [
     ...new Set([String(currentUser._id), ...hiddenUsers.map(String)]),
   ];
 
-  if (hasValidEmbedding(currentUser) && skip + limit < MAX_VECTOR_RESULTS) {
+  let vectorDevelopers = [];
+
+  let fallbackDevelopers = [];
+
+  let fallbackPoolTruncated = false;
+
+  let fallbackExecuted = false;
+
+  let vectorSearchExecuted = false;
+
+  // Step 1: Retrieve vector recommendations
+
+  if (hasValidEmbedding(currentUser) && requiredResults <= MAX_VECTOR_RESULTS) {
     try {
       const retrievalLimit = Math.min(
         MAX_VECTOR_RESULTS,
@@ -39,7 +58,9 @@ const getDeveloperFeed = async (currentUser, hiddenUsers, page, limit) => {
         },
       );
 
-      const rankedDevelopers = vectorResults
+      vectorSearchExecuted = true;
+
+      vectorDevelopers = vectorResults
         .map((developer) => {
           const { vectorSearchScore, ...safeDeveloper } = developer;
 
@@ -51,67 +72,93 @@ const getDeveloperFeed = async (currentUser, hiddenUsers, page, limit) => {
         })
         .filter((developer) => developer.similarityScore !== null);
 
-      if (rankedDevelopers.length >= skip + limit + 1) {
-        return {
-          data: rankedDevelopers.slice(skip, skip + limit),
-
-          recommendationMode: "vector-search",
-
-          pagination: {
-            page,
-            limit,
-
-            totalCandidates: null,
-            totalPages: null,
-
-            hasMore: true,
-
-            candidatePoolTruncated: true,
-          },
-        };
-      }
+      vectorDevelopers = mergeRecommendations(
+        vectorDevelopers,
+        [],
+        MAX_VECTOR_RESULTS,
+      );
     } catch (error) {
       console.error("Vector search unavailable:", error.name);
     }
   }
 
-  const candidates = await User.find({
-    _id: {
-      $nin: excludedUserIds,
-    },
-  })
-    .select(
-      USER_SAFE_DATA +
-        " +profileEmbedding" +
-        " +embeddingModel" +
-        " +embeddingHash",
-    )
-    .sort({ _id: 1 })
-    .limit(MAX_FALLBACK_CANDIDATES + 1)
-    .lean();
+  // Step 2: Retrieve additional candidates
 
-  const candidatePoolTruncated = candidates.length > MAX_FALLBACK_CANDIDATES;
+  if (vectorDevelopers.length < requiredResults) {
+    fallbackExecuted = true;
 
-  const candidatePool = candidates.slice(0, MAX_FALLBACK_CANDIDATES);
+    const fallbackExcludedIds = [
+      ...new Set([
+        ...excludedUserIds,
 
-  const rankedDevelopers = rankDevelopers(currentUser, candidatePool);
+        ...vectorDevelopers.map((developer) => String(developer._id)),
+      ]),
+    ];
+
+    const candidates = await User.find({
+      _id: {
+        $nin: fallbackExcludedIds,
+      },
+    })
+      .select(
+        USER_SAFE_DATA +
+          " +profileEmbedding" +
+          " +embeddingModel" +
+          " +embeddingHash",
+      )
+      .sort({ _id: 1 })
+      .limit(MAX_FALLBACK_CANDIDATES + 1)
+      .lean();
+
+    fallbackPoolTruncated = candidates.length > MAX_FALLBACK_CANDIDATES;
+
+    const candidatePool = candidates.slice(0, MAX_FALLBACK_CANDIDATES);
+
+    fallbackDevelopers = rankDevelopers(currentUser, candidatePool);
+  }
+
+  // Step 3: Merge and deduplicate
+
+  const mergedDevelopers = mergeRecommendations(
+    vectorDevelopers,
+    fallbackDevelopers,
+    requiredResults,
+  );
+
+  // Step 4: Apply pagination
+
+  const paginatedDevelopers = mergedDevelopers.slice(skip, skip + limit);
+
+  // Step 5: Determine recommendation mode
+
+  const recommendationMode = getRecommendationMode(paginatedDevelopers);
+
+  const hasMore = mergedDevelopers.length > skip + limit;
+
+  const knownTotal =
+    !vectorSearchExecuted && fallbackExecuted
+      ? fallbackDevelopers.length
+      : null;
+
+  // Step 6: Return API response
 
   return {
-    data: rankedDevelopers.slice(skip, skip + limit),
+    data: paginatedDevelopers,
 
-    recommendationMode: "fallback",
+    recommendationMode,
 
     pagination: {
       page,
+
       limit,
 
-      totalCandidates: candidatePool.length,
+      totalCandidates: knownTotal,
 
-      totalPages: Math.ceil(candidatePool.length / limit),
+      totalPages: knownTotal === null ? null : Math.ceil(knownTotal / limit),
 
-      hasMore: skip + limit < candidatePool.length,
+      hasMore,
 
-      candidatePoolTruncated,
+      candidatePoolTruncated: vectorSearchExecuted || fallbackPoolTruncated,
     },
   };
 };

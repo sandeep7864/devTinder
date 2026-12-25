@@ -31,11 +31,11 @@ const run = async () => {
       )
       .limit(100)
       .lean();
-    console.log("users");
-    console.log(users);
+    // console.log("users");
+    // console.log(users);
     const currentUser = users.find(hasValidEmbedding);
-    console.log("currentUser");
-    console.log(currentUser);
+    // console.log("currentUser");
+    // console.log(currentUser);
     if (!currentUser) {
       throw new Error("No valid developer embedding found");
     }
