@@ -87,9 +87,16 @@ userSchema.index({ firstName: 1, lastName: 1 });
 // const userModel = mongoose.model("User", userSchema);
 userSchema.methods.getJWT = async function () {
   const user = this;
-  const token = await jwt.sign({ _id: user._id }, process.env.JWT_SECRET, {
-    expiresIn: "7d",
-  });
+  const token = jwt.sign(
+    {
+      _id: user._id.toString(),
+    },
+    process.env.JWT_SECRET,
+    {
+      algorithm: "HS256",
+      expiresIn: "8h",
+    },
+  );
   return token;
 };
 
