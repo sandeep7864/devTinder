@@ -7,14 +7,25 @@ const { MODEL } = require("./embedding.service");
 const { hasValidEmbedding } = require("./recommendation.service");
 
 const VECTOR_INDEX = process.env.VECTOR_SEARCH_INDEX || "vector_index";
-
+const { DIMENSIONS } = require("./embedding.service");
 const searchSimilarDevelopers = async (
   currentUser,
   limit = 5,
   options = {},
 ) => {
-  if (!hasValidEmbedding(currentUser)) {
+  const queryVector = options.queryVector ?? currentUser.profileEmbedding;
+
+  if (options.queryVector === undefined && !hasValidEmbedding(currentUser)) {
     throw new Error("Current user has no valid embedding");
+  }
+
+  if (
+    !Array.isArray(queryVector) ||
+    queryVector.length !== DIMENSIONS ||
+    !queryVector.every(Number.isFinite) ||
+    !queryVector.some((value) => value !== 0)
+  ) {
+    throw new Error("Invalid query embedding");
   }
 
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
@@ -49,7 +60,7 @@ const searchSimilarDevelopers = async (
 
     path: "profileEmbedding",
 
-    queryVector: currentUser.profileEmbedding,
+    queryVector: queryVector,
 
     limit,
 

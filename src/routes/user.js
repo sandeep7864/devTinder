@@ -9,7 +9,9 @@ const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills";
 const { getDeveloperFeed } = require("../services/feed.service");
 
 const { createFeedRateLimiter } = require("../middleware/feedRateLimiter");
+const { searchDevelopers } = require("../services/search.service");
 
+const { aiRateLimiter } = require("../middleware/aiRateLimiter");
 const feedRateLimiter = createFeedRateLimiter();
 userRouter.get("/user/requests/received", userAuth, async (req, res) => {
   try {
@@ -138,4 +140,61 @@ userRouter.get("/feed", userAuth, feedRateLimiter, async (req, res) => {
   }
 });
 
+userRouter.post(
+  "/developers/search",
+  userAuth,
+  aiRateLimiter,
+  async (req, res) => {
+    try {
+      const query = req.body?.query;
+
+      if (
+        typeof query !== "string" ||
+        query.trim().length < 3 ||
+        query.length > 300
+      ) {
+        return res.status(400).json({
+          message: "Search query must contain 3 to 300 characters",
+        });
+      }
+
+      const currentUser = req.user;
+
+      const connections = await Connectionrequest.find({
+        $or: [{ fromUserId: currentUser._id }, { toUserId: currentUser._id }],
+      })
+        .select("fromUserId toUserId")
+        .lean();
+
+      const hiddenUsers = new Set([String(currentUser._id)]);
+
+      connections.forEach((connection) => {
+        hiddenUsers.add(String(connection.fromUserId));
+
+        hiddenUsers.add(String(connection.toUserId));
+      });
+
+      const result = await searchDevelopers(
+        currentUser,
+        query.trim(),
+        [...hiddenUsers],
+        10,
+      );
+
+      if (!result.semanticAvailable && result.data.length === 0) {
+        return res.status(503).json({
+          message: "Semantic search is temporarily unavailable",
+        });
+      }
+
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error("Developer search failed:", error.name);
+
+      return res.status(500).json({
+        message: "Unable to search developers",
+      });
+    }
+  },
+);
 module.exports = userRouter;
