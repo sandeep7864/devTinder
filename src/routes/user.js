@@ -13,6 +13,7 @@ const { searchDevelopers } = require("../services/search.service");
 
 const { aiRateLimiter } = require("../middleware/aiRateLimiter");
 const feedRateLimiter = createFeedRateLimiter();
+const { askDeveloperAssistant } = require("../services/rag.service");
 userRouter.get("/user/requests/received", userAuth, async (req, res) => {
   try {
     const loggendInUser = req.user;
@@ -197,4 +198,47 @@ userRouter.post(
     }
   },
 );
+userRouter.post("/ai/assistant", userAuth, aiRateLimiter, async (req, res) => {
+  try {
+    const question = req.body?.question;
+
+    if (
+      typeof question !== "string" ||
+      question.trim().length < 3 ||
+      question.length > 300
+    ) {
+      return res.status(400).json({
+        message: "Question must contain 3 to 300 characters",
+      });
+    }
+
+    const currentUser = req.user;
+
+    const connections = await Connectionrequest.find({
+      $or: [{ fromUserId: currentUser._id }, { toUserId: currentUser._id }],
+    })
+      .select("fromUserId toUserId")
+      .lean();
+
+    const hiddenUsers = new Set([String(currentUser._id)]);
+
+    connections.forEach((connection) => {
+      hiddenUsers.add(String(connection.fromUserId));
+
+      hiddenUsers.add(String(connection.toUserId));
+    });
+
+    const result = await askDeveloperAssistant(currentUser, question.trim(), [
+      ...hiddenUsers,
+    ]);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("AI assistant failed:", error.name);
+
+    return res.status(502).json({
+      message: "AI assistant is temporarily unavailable",
+    });
+  }
+});
 module.exports = userRouter;
