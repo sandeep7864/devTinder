@@ -7,7 +7,7 @@ const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills";
 // const { rankDevelopers } = require("../services/recommendation.service");
 // const MAX_CANDIDATES = 200;
 const { getDeveloperFeed } = require("../services/feed.service");
-
+const { runDeveloperAgent } = require("../services/agent.service");
 const { createFeedRateLimiter } = require("../middleware/feedRateLimiter");
 const { searchDevelopers } = require("../services/search.service");
 
@@ -282,6 +282,49 @@ userRouter.post("/ai/tools", userAuth, aiRateLimiter, async (req, res) => {
 
     return res.status(502).json({
       message: "AI tools temporarily unavailable",
+    });
+  }
+});
+userRouter.post("/ai/agent", userAuth, aiRateLimiter, async (req, res) => {
+  try {
+    const question = req.body?.question;
+
+    if (
+      typeof question !== "string" ||
+      question.trim().length < 3 ||
+      question.length > 300
+    ) {
+      return res.status(400).json({
+        message: "Invalid agent question",
+      });
+    }
+
+    const currentUser = req.user;
+
+    const connections = await Connectionrequest.find({
+      $or: [{ fromUserId: currentUser._id }, { toUserId: currentUser._id }],
+    })
+      .select("fromUserId toUserId")
+      .lean();
+
+    const hiddenUsers = new Set([String(currentUser._id)]);
+
+    connections.forEach((connection) => {
+      hiddenUsers.add(String(connection.fromUserId));
+
+      hiddenUsers.add(String(connection.toUserId));
+    });
+
+    const result = await runDeveloperAgent(currentUser, question.trim(), [
+      ...hiddenUsers,
+    ]);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("AI agent failed:", error.name);
+
+    return res.status(502).json({
+      message: "AI agent temporarily unavailable",
     });
   }
 });
