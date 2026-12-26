@@ -1,6 +1,6 @@
 const express = require("express");
 const User = require("../models/user");
-// const { updateProfileEmbedding } = require("../services/embedding.service");
+const { updateProfileEmbedding } = require("../services/embedding.service");
 const profileRouter = express.Router();
 const { userAuth } = require("../middleware/auth.js");
 const { validateEditProfileData } = require("../utils/validation.js");
