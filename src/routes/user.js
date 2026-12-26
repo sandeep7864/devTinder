@@ -15,6 +15,7 @@ const { aiRateLimiter } = require("../middleware/aiRateLimiter");
 const feedRateLimiter = createFeedRateLimiter();
 const { askDeveloperAssistant } = require("../services/rag.service");
 const { askWithTools } = require("../services/functionCalling.service");
+const { runMcpAgent } = require("../services/mcpAgent.service");
 userRouter.get("/user/requests/received", userAuth, async (req, res) => {
   try {
     const loggendInUser = req.user;
@@ -325,6 +326,49 @@ userRouter.post("/ai/agent", userAuth, aiRateLimiter, async (req, res) => {
 
     return res.status(502).json({
       message: "AI agent temporarily unavailable",
+    });
+  }
+});
+userRouter.post("/ai/mcp", userAuth, aiRateLimiter, async (req, res) => {
+  try {
+    const question = req.body?.question;
+
+    if (
+      typeof question !== "string" ||
+      question.trim().length < 3 ||
+      question.length > 300
+    ) {
+      return res.status(400).json({
+        message: "Invalid MCP question",
+      });
+    }
+
+    const currentUser = req.user;
+
+    const connections = await Connectionrequest.find({
+      $or: [{ fromUserId: currentUser._id }, { toUserId: currentUser._id }],
+    })
+      .select("fromUserId toUserId")
+      .lean();
+
+    const hiddenUsers = new Set([String(currentUser._id)]);
+
+    connections.forEach((connection) => {
+      hiddenUsers.add(String(connection.fromUserId));
+
+      hiddenUsers.add(String(connection.toUserId));
+    });
+
+    const result = await runMcpAgent(currentUser, question.trim(), [
+      ...hiddenUsers,
+    ]);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("MCP agent failed:", error.name);
+
+    return res.status(502).json({
+      message: "MCP assistant temporarily unavailable",
     });
   }
 });
