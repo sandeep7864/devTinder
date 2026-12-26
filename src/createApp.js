@@ -17,6 +17,12 @@ const aiRouter = require("./routes/ai");
 const createApp = () => {
   const app = express();
 
+  // Enable only when a trusted local reverse proxy (such as Nginx) overwrites
+  // X-Forwarded-For with the real client address. Do not trust arbitrary proxies.
+  if (process.env.TRUST_PROXY_LOOPBACK === "true") {
+    app.set("trust proxy", "loopback");
+  }
+
   const frontendOrigin = process.env.FRONTEND_URL || "http://localhost:5173";
 
   app.disable("x-powered-by");
