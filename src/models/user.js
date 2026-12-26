@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const validator = require("validator");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcrypt");
+const { randomUUID } = require("node:crypto");
 const userSchema = mongoose.Schema(
   {
     firstName: {
@@ -87,6 +88,7 @@ userSchema.index({ firstName: 1, lastName: 1 });
 // const userModel = mongoose.model("User", userSchema);
 userSchema.methods.getJWT = async function () {
   const user = this;
+
   const token = jwt.sign(
     {
       _id: user._id.toString(),
@@ -95,8 +97,10 @@ userSchema.methods.getJWT = async function () {
     {
       algorithm: "HS256",
       expiresIn: "8h",
+      jwtid: randomUUID(),
     },
   );
+
   return token;
 };
 
