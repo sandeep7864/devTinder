@@ -9,7 +9,11 @@ const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
 const jwt = require("jsonwebtoken");
 
 const { revokeToken } = require("../services/token.service");
-authRouter.post("/signup", async (req, res) => {
+const { createAuthRateLimiters } = require("../middleware/authRateLimiter");
+const { loginIpLimiter, loginAccountLimiter, signupLimiter } =
+  createAuthRateLimiters();
+
+authRouter.post("/signup", signupLimiter, async (req, res) => {
   //console.log(req.body);
   try {
     // //creating a new instance of User model or moongoose model
@@ -39,7 +43,7 @@ authRouter.post("/signup", async (req, res) => {
     res.status(400).send("Error." + err);
   }
 });
-authRouter.post("/login", async (req, res) => {
+authRouter.post("/login", loginIpLimiter, loginAccountLimiter, async (req, res) => {
   try {
     // console.log(req.body);
     const { emailid, password } = req.body;
