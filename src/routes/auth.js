@@ -6,6 +6,9 @@ const bcrypt = require("bcrypt");
 const validator = require("validator");
 //const jwt = require("jsonwebtoken");
 const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
+const jwt = require("jsonwebtoken");
+
+const { revokeToken } = require("../services/token.service");
 authRouter.post("/signup", async (req, res) => {
   //console.log(req.body);
   try {
@@ -67,9 +70,51 @@ authRouter.post("/login", async (req, res) => {
     res.status(400).send("Error.jj-" + err);
   }
 });
-authRouter.post("/logout", (req, res) => {
-  clearAuthCookie(res);
+authRouter.post("/logout", async (req, res) => {
+  const token = req.cookies?.token;
 
-  return res.send("Logout successful");
+  if (!token) {
+    clearAuthCookie(res);
+
+    return res.send("Logout successful");
+  }
+
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({
+      message: "Authentication unavailable",
+    });
+  }
+
+  let decoded;
+
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+  } catch (error) {
+    clearAuthCookie(res);
+
+    return res.send("Logout successful");
+  }
+
+  try {
+    if (!Number.isFinite(decoded.exp)) {
+      return res.status(401).json({
+        message: "Invalid session",
+      });
+    }
+
+    await revokeToken(token, new Date(decoded.exp * 1000));
+
+    clearAuthCookie(res);
+
+    return res.send("Logout successful");
+  } catch (error) {
+    console.error("Logout failed:", error.name);
+
+    return res.status(500).json({
+      message: "Unable to revoke session",
+    });
+  }
 });
 module.exports = authRouter;

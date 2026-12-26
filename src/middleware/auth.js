@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 
 const User = require("../models/user");
-
+const { isTokenRevoked } = require("../services/token.service");
 const userAuth = async (req, res, next) => {
   const token = req.cookies?.token;
 
@@ -41,8 +41,15 @@ const userAuth = async (req, res, next) => {
   }
 
   try {
-    const user = await User.findById(decoded._id);
+    const revoked = await isTokenRevoked(token);
 
+    if (revoked) {
+      return res.status(401).json({
+        message: "Session has been revoked. Please log in again.",
+      });
+    }
+
+    const user = await User.findById(decoded._id);
     if (!user) {
       return res.status(401).json({
         message: "Invalid session",
